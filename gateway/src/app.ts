@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import type { Config } from "./config.ts";
+import { EventSink } from "./events.ts";
 import { FlagsmithClient, UpstreamError } from "./flagsmith.ts";
 import {
   ENABLED_SUFFIX,
@@ -9,20 +10,25 @@ import {
   contextToIdentity,
   mapEnabledSwitch,
   mapFlag,
+  IDENTIFIER_MAX_LENGTH,
   type FlagsmithFlag,
   type FlagsmithIdentity,
   type OfrepSuccess,
 } from "./mapping.ts";
 
-export const VERSION = "0.1.0";
+import { VERSION } from "./version.ts";
+
+/** Flagsmith refuses an event whose serialised value is larger than this. */
+const MAX_EVENT_VALUE_BYTES = 128 * 1024;
 
 export interface AppDependencies {
   config: Config;
   flagsmith: FlagsmithClient;
+  events: EventSink;
 }
 
 /** A request the gateway refuses, carrying the OFREP error body to answer with. */
-type RequestErrorCode = "PARSE_ERROR" | "INVALID_CONTEXT";
+type RequestErrorCode = "PARSE_ERROR" | "INVALID_CONTEXT" | "TARGETING_KEY_MISSING";
 
 class RequestError extends Error {
   readonly status: 400 | 401;
@@ -69,10 +75,19 @@ interface Evaluation {
   flags: FlagsmithFlag[];
 }
 
+/** An OFREP evaluation together with the Flagsmith flag it was made from. */
+interface Resolved {
+  flag: FlagsmithFlag;
+  evaluation: OfrepSuccess;
+}
+
+const flagNotFound = (c: Context, flagKey: string) =>
+  c.json({ key: flagKey, errorCode: "FLAG_NOT_FOUND", errorDetails: `Flag '${flagKey}' was not found` }, 404);
+
 /** Quoted or weak ETags compare equal to the bare value the spec's examples use. */
 const normaliseEtag = (etag: string): string => etag.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
 
-export function createApp({ config, flagsmith }: AppDependencies): Hono {
+export function createApp({ config, flagsmith, events }: AppDependencies): Hono {
   const app = new Hono();
 
   app.use(
@@ -93,12 +108,12 @@ export function createApp({ config, flagsmith }: AppDependencies): Hono {
   };
 
   /** Resolves one flag key, including the virtual `<flag>.enabled` switch. */
-  const resolve = (flags: FlagsmithFlag[], flagKey: string): OfrepSuccess | undefined => {
+  const resolve = (flags: FlagsmithFlag[], flagKey: string): Resolved | undefined => {
     const exact = flags.find((flag) => flag.feature.name === flagKey);
-    if (exact) return mapFlag(exact);
+    if (exact) return { flag: exact, evaluation: mapFlag(exact) };
     if (flagKey.endsWith(ENABLED_SUFFIX)) {
       const base = flags.find((flag) => flag.feature.name === flagKey.slice(0, -ENABLED_SUFFIX.length));
-      if (base) return mapEnabledSwitch(base);
+      if (base) return { flag: base, evaluation: mapEnabledSwitch(base) };
     }
     return undefined;
   };
@@ -107,21 +122,30 @@ export function createApp({ config, flagsmith }: AppDependencies): Hono {
 
   app.post("/ofrep/v1/evaluate/flags/:key", async (c) => {
     const flagKey = c.req.param("key");
-    const { flags } = await evaluate(c);
+    const { environmentKey: envKey, identity, flags } = await evaluate(c);
 
-    const result = resolve(flags, flagKey);
-    if (!result) {
-      return c.json(
-        { key: flagKey, errorCode: "FLAG_NOT_FOUND", errorDetails: `Flag '${flagKey}' was not found` },
-        404,
-      );
+    const resolved = resolve(flags, flagKey);
+    if (!resolved) return flagNotFound(c, flagKey);
+
+    // A single-flag evaluation is the application reading the flag, which is
+    // exactly when an experiment exposure happens.
+    const { flag, evaluation } = resolved;
+    if (config.autoExposures && identity && flag.variant) {
+      events.trackExposure({
+        environmentKey: envKey,
+        featureName: flag.feature.name,
+        identifier: identity.identifier,
+        variant: flag.variant,
+      });
     }
-    return c.json(result, 200);
+    return c.json(evaluation, 200);
   });
 
   app.post("/ofrep/v1/evaluate/flags", async (c) => {
     const { flags } = await evaluate(c);
 
+    // Bulk evaluation fetches every flag up front, whether or not the user ever
+    // sees it, so it records no exposures: see POST /rosetta/v1/exposures.
     const body = JSON.stringify({ flags: flags.map(mapFlag), metadata: { gateway: `rosetta/${VERSION}` } });
     const etag = createHash("sha256").update(body).digest("hex").slice(0, 32);
     const ifNoneMatch = c.req.header("If-None-Match");
@@ -131,15 +155,91 @@ export function createApp({ config, flagsmith }: AppDependencies): Hono {
     return c.body(body, 200, { "Content-Type": "application/json", ETag: `"${etag}"` });
   });
 
+  // --- Experiment bridge ----------------------------------------------------
+
+  /**
+   * Records that an identity was shown a flag. For clients that evaluate in
+   * bulk (browsers, mobile) and so must say when a flag is actually displayed.
+   */
+  app.post("/rosetta/v1/exposures", async (c) => {
+    const { environmentKey: envKey, identity, flags } = await evaluate(c);
+    const { flagKey } = (await c.req.json()) as { flagKey?: unknown };
+    if (typeof flagKey !== "string" || !flagKey) {
+      throw new RequestError(400, "Request body must contain a 'flagKey' string", "PARSE_ERROR");
+    }
+    if (!identity) throw new RequestError(400, "An exposure needs a 'targetingKey'", "TARGETING_KEY_MISSING");
+
+    const flag = resolve(flags, flagKey)?.flag;
+    if (!flag) return flagNotFound(c, flagKey);
+
+    const recorded = flag.variant
+      ? events.trackExposure({
+          environmentKey: envKey,
+          featureName: flag.feature.name,
+          identifier: identity.identifier,
+          variant: flag.variant,
+        })
+      : false;
+    return c.json({ recorded, variant: flag.variant ?? null }, 202);
+  });
+
+  /** Records a conversion event, the other half of an experiment. Mirrors OpenFeature's `track()`. */
+  app.post("/rosetta/v1/track", async (c) => {
+    const envKey = environmentKey(c);
+    const body = (await c.req.json().catch(() => null)) as {
+      event?: unknown;
+      context?: { targetingKey?: unknown };
+      value?: unknown;
+      metadata?: unknown;
+    } | null;
+    if (!body || typeof body.event !== "string" || !body.event.trim()) {
+      throw new RequestError(400, "Request body must contain an 'event' name", "PARSE_ERROR");
+    }
+    if (body.event.startsWith("$")) {
+      throw new RequestError(400, "Event names starting with '$' are reserved", "PARSE_ERROR");
+    }
+    const targetingKey = body.context?.targetingKey;
+    if (typeof targetingKey !== "string" || !targetingKey) {
+      throw new RequestError(400, "A conversion needs 'context.targetingKey' to be joined to an exposure", "TARGETING_KEY_MISSING");
+    }
+    // One event Flagsmith refuses for its size would take its whole batch down with it.
+    if (targetingKey.length > IDENTIFIER_MAX_LENGTH) {
+      throw new RequestError(400, `'context.targetingKey' must be at most ${IDENTIFIER_MAX_LENGTH} characters`, "INVALID_CONTEXT");
+    }
+    if (Buffer.byteLength(JSON.stringify({ value: body.value, metadata: body.metadata })) > MAX_EVENT_VALUE_BYTES) {
+      throw new RequestError(400, "'value' and 'metadata' together must be under 128 KiB", "PARSE_ERROR");
+    }
+    events.track(envKey, {
+      event: body.event,
+      identifier: targetingKey,
+      timestamp: Date.now(),
+      ...(body.value !== undefined ? { value: body.value } : {}),
+      ...(body.metadata !== undefined ? { metadata: body.metadata } : {}),
+    });
+    return c.json({ accepted: true }, 202);
+  });
+
+  /**
+   * Delivers buffered events now, for every environment. Scripts call this
+   * before they read experiment results; `pending` above zero means Flagsmith
+   * did not take everything.
+   */
+  app.post("/rosetta/v1/flush", async (c) => {
+    environmentKey(c);
+    await events.flush({ force: true });
+    return c.json({ ...events.stats, pending: events.pending }, 200);
+  });
+
   // --- Operations -----------------------------------------------------------
 
-  app.get("/health", (c) => c.json({ status: "ok", version: VERSION }));
+  app.get("/health", (c) => c.json({ status: "ok", version: VERSION, events: { ...events.stats, pending: events.pending } }));
 
   app.get("/", (c) =>
     c.json({
       name: "Rosetta: OFREP gateway for Flagsmith",
       version: VERSION,
       ofrep: ["POST /ofrep/v1/evaluate/flags/{key}", "POST /ofrep/v1/evaluate/flags"],
+      experiments: ["POST /rosetta/v1/exposures", "POST /rosetta/v1/track", "POST /rosetta/v1/flush"],
     }),
   );
 
