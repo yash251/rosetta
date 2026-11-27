@@ -4,6 +4,7 @@ import addFormats from "ajv-formats";
 import { parse } from "yaml";
 import { createApp } from "../src/app.ts";
 import { loadConfig, type Config } from "../src/config.ts";
+import { EventSink } from "../src/events.ts";
 import { FlagsmithClient, type Fetch } from "../src/flagsmith.ts";
 import type { FlagsmithFlag } from "../src/mapping.ts";
 
@@ -71,23 +72,26 @@ export function fakeUpstream(respond: (call: UpstreamCall) => Response | Promise
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 
-/** Answers the two evaluation endpoints from one flag list. */
+/** Answers the two evaluation endpoints from one flag list, and accepts events. */
 export const flagsmithWith = (flags: FlagsmithFlag[]) =>
   fakeUpstream((call) => {
     if (call.url.endsWith("/flags/")) return json(flags.map(({ variant: _variant, ...rest }) => rest));
     if (call.url.endsWith("/identities/")) return json({ identifier: call.body.identifier, traits: [], flags });
+    if (call.url.endsWith("/events/")) return json({ accepted: call.body.events.length, rejected: [] }, 202);
     return json({ detail: "not found" }, 404);
   });
 
 export function gateway(upstream: { fetch: Fetch }, configOverrides: Partial<Config> = {}) {
   const config = { ...loadConfig({ FLAGSMITH_API_URL: "http://flagsmith.test/api/v1" }), ...configOverrides };
   const flagsmith = new FlagsmithClient(config, upstream.fetch);
-  const app = createApp({ config, flagsmith });
+  // No timer in tests: each test flushes when it wants delivery to happen.
+  const events = new EventSink({ eventsUrl: config.flagsmithEventsUrl, flushIntervalMs: 1000, log: () => {} }, upstream.fetch);
+  const app = createApp({ config, flagsmith, events });
   const post = (path: string, body: unknown, headers: Record<string, string> = { "X-API-Key": "env-key" }) =>
     app.request(path, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
-  return { app, post };
+  return { app, events, post };
 }
