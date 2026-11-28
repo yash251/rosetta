@@ -37,12 +37,25 @@ The seed creates one flag of each kind (`party_mode`, `headline`, `accent_colour
 
 ## The polyglot wall
 
-Open http://localhost:3000. Each tile is a separate program reading the same five flags through the gateway, using only a stock OpenFeature SDK and the OFREP provider for its language:
+Open http://localhost:3000. Each tile is a separate program reading the same five flags through the gateway, using only a stock OpenFeature SDK and the OFREP provider for its language. These are the languages verified against the gateway:
 
-| Tile | OpenFeature SDK | OFREP provider | How it evaluates |
-|---|---|---|---|
-| Browser (the page itself) | `@openfeature/web-sdk` | `@openfeature/ofrep-web-provider` | All flags in one bulk request, then polls with the ETag |
-| Node.js | `@openfeature/server-sdk` | `@openfeature/ofrep-provider` | One request per flag, every two seconds |
+| Tile | OpenFeature SDK | OFREP provider |
+|---|---|---|
+| Browser (the page itself) | `@openfeature/web-sdk` 1.10 | `@openfeature/ofrep-web-provider` 0.4 |
+| Node.js | `@openfeature/server-sdk` 1.23 | `@openfeature/ofrep-provider` 0.2 |
+| Python | `openfeature-sdk` 0.10 | `openfeature-provider-ofrep` 0.3 |
+| Go | `github.com/open-feature/go-sdk` 1.20 | `go-sdk-contrib/providers/ofrep` 0.1 |
+| .NET | `OpenFeature` 2.14 | `OpenFeature.Providers.Ofrep` 0.1 |
+| Java | `dev.openfeature:sdk` 1.23 | `dev.openfeature.contrib.providers:ofrep` 0.0.2 |
+| Rust | `open-feature` 0.3 | `open-feature-ofrep` 0.1 |
+
+The browser evaluates every flag in one bulk request and then polls with the ETag. The others evaluate flag by flag, every two seconds.
+
+`docker compose up -d` starts the browser, Node.js, Python and Go tiles. The .NET, Java and Rust tiles take a few minutes to build the first time, so they start when you ask for them:
+
+```bash
+docker compose --profile more-languages up -d
+```
 
 Now change a flag in the Flagsmith dashboard (project "Polyglot Demo", environment "Demo") and watch every tile follow within a couple of seconds, with no reload:
 
@@ -54,7 +67,7 @@ Now change a flag in the Flagsmith dashboard (project "Polyglot Demo", environme
 
 A tile whose program stops reporting turns grey and is marked stale after six seconds: try `docker compose stop client-node`.
 
-Adding a language is a small program that reads the flags and posts them to the wall; see `demo/clients/node/client.mjs`.
+Adding a language is a small program that reads the flags and posts them to the wall: see any folder under `demo/clients/`.
 
 ## Run an experiment
 

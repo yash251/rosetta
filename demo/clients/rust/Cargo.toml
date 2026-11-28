@@ -1,0 +1,24 @@
+[package]
+name = "rosetta-demo-client-rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "A wall tile: Rust reading Flagsmith flags through Rosetta with the stock OpenFeature SDK"
+
+[[bin]]
+name = "client"
+path = "src/main.rs"
+
+[dependencies]
+open-feature = "=0.3.0"
+open-feature-ofrep = "=0.1.3"
+# The same reqwest the provider uses: it supplies the header map for the provider's options,
+# and posts the report to the wall.
+reqwest = { version = "=0.13.5", default-features = false, features = ["json"] }
+serde_json = "1.0"
+tokio = { version = "1.52", features = ["macros", "rt", "time"] }
+
+[profile.release]
+opt-level = "s"
+strip = true
