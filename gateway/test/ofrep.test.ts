@@ -118,6 +118,26 @@ describe("POST /ofrep/v1/evaluate/flags/{key}", () => {
     expect(withoutHint.headers.has("Retry-After")).toBe(false);
   });
 
+  it("tries again when the connection to Flagsmith drops, which a reused idle connection can do", async () => {
+    let attempts = 0;
+    const flaky = fakeUpstream(() => {
+      if (++attempts === 1) throw new TypeError("fetch failed", { cause: { code: "UND_ERR_SOCKET" } });
+      return json([flag("dark_mode")]);
+    });
+    const response = await gateway(flaky).post("/ofrep/v1/evaluate/flags/dark_mode", { context: {} });
+    expect(response.status).toBe(200);
+    expect(flaky.calls).toHaveLength(2);
+  });
+
+  it("does not try again after a timeout, so a slow Flagsmith is not asked twice", async () => {
+    const slow = fakeUpstream(() => {
+      throw new DOMException("The operation timed out", "TimeoutError");
+    });
+    const response = await gateway(slow).post("/ofrep/v1/evaluate/flags/dark_mode", { context: {} });
+    expect(response.status).toBe(500);
+    expect(slow.calls).toHaveLength(1);
+  });
+
   it("answers 500 with details when Flagsmith fails or is unreachable", async () => {
     const failing = fakeUpstream(() => json({}, 502));
     const failed = await gateway(failing).post("/ofrep/v1/evaluate/flags/dark_mode", { context: {} });
