@@ -6,6 +6,9 @@
 #
 # `docker compose up` also runs `seed` once, which creates a demo login, project,
 # flags and a running experiment. `docker compose logs seed` prints the login.
+#
+# `docker compose run --rm experiment` simulates visitors through the gateway
+# and prints Flagsmith's verdict.
 
 x-flagsmith-env: &flagsmith-env
   # All environments variables are available here:
@@ -43,6 +46,13 @@ x-flagsmith-env: &flagsmith-env
   # Lets you try out experimentation by storing SDK events in the Postgres database above.
   # For production, connect a dedicated warehouse.
   EXPERIMENTATION_ENABLED: 'true'
+
+# Demo credentials, shared by the seed and the experiment run. Change them here,
+# before the first start, if anyone else can reach the stack.
+x-demo-credentials: &demo-credentials
+  SEED_ADMIN_EMAIL: admin@rosetta.local
+  SEED_ADMIN_PASSWORD: Rosetta-demo-2026!
+  SEED_ENVIRONMENT_KEY: rosetta-demo-key
 
 volumes:
   pgdata:
@@ -125,10 +135,7 @@ services:
     environment:
       FLAGSMITH_API_URL: http://flagsmith:8000/api/v1
       ROSETTA_URL: http://rosetta:8080
-      # Demo credentials. Change them here before exposing the stack to anyone.
-      SEED_ADMIN_EMAIL: admin@rosetta.local
-      SEED_ADMIN_PASSWORD: Rosetta-demo-2026!
-      SEED_ENVIRONMENT_KEY: rosetta-demo-key
+      <<: *demo-credentials
     volumes:
       - ./demo/seed:/seed:ro
     command: ['node', '/seed/seed.mjs']
@@ -137,3 +144,19 @@ services:
         condition: service_healthy
       rosetta:
         condition: service_healthy
+
+  # Not started by `up`. `docker compose run --rm experiment` runs a whole
+  # experiment through the gateway with a stock OpenFeature SDK, and exits
+  # non-zero if any step fails.
+  experiment:
+    build: ./demo/experiment
+    profiles: ['experiment']
+    environment:
+      <<: *demo-credentials
+      ROSETTA_URL: http://rosetta:8080
+      FLAGSMITH_API_URL: http://flagsmith:8000/api/v1
+      VISITORS: ${VISITORS:-600}
+      SEED: ${SEED:-}
+    depends_on:
+      seed:
+        condition: service_completed_successfully
