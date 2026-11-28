@@ -3,6 +3,9 @@
 #
 #   Flagsmith dashboard and API  http://localhost:8000
 #   Rosetta (OFREP)              http://localhost:8080
+#
+# `docker compose up` also runs `seed` once, which creates a demo login, project,
+# flags and a running experiment. `docker compose logs seed` prints the login.
 
 x-flagsmith-env: &flagsmith-env
   # All environments variables are available here:
@@ -112,4 +115,25 @@ services:
       - 8080:8080
     depends_on:
       flagsmith:
+        condition: service_healthy
+
+  # Runs once and exits: creates the demo login, project, flags, events store and
+  # experiment through Flagsmith's API. It creates only what is missing.
+  seed:
+    image: node:24-alpine
+    restart: 'no'
+    environment:
+      FLAGSMITH_API_URL: http://flagsmith:8000/api/v1
+      ROSETTA_URL: http://rosetta:8080
+      # Demo credentials. Change them here before exposing the stack to anyone.
+      SEED_ADMIN_EMAIL: admin@rosetta.local
+      SEED_ADMIN_PASSWORD: Rosetta-demo-2026!
+      SEED_ENVIRONMENT_KEY: rosetta-demo-key
+    volumes:
+      - ./demo/seed:/seed:ro
+    command: ['node', '/seed/seed.mjs']
+    depends_on:
+      flagsmith:
+        condition: service_healthy
+      rosetta:
         condition: service_healthy
