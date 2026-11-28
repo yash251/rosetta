@@ -55,6 +55,20 @@ x-demo-credentials: &demo-credentials
   SEED_ADMIN_PASSWORD: Rosetta-demo-2026!
   SEED_ENVIRONMENT_KEY: rosetta-demo-key
 
+# What every wall tile has in common: where it reads flags, where it reports,
+# and that it waits for the wall and the seeded flags.
+x-wall-client: &wall-client
+  restart: unless-stopped
+  environment:
+    ROSETTA_URL: http://rosetta:8080
+    WALL_URL: http://wall:3000
+    FLAGSMITH_ENVIRONMENT_KEY: rosetta-demo-key
+  depends_on:
+    wall:
+      condition: service_healthy
+    seed:
+      condition: service_completed_successfully
+
 volumes:
   pgdata:
 
@@ -164,17 +178,33 @@ services:
         condition: service_healthy
 
   client-node:
+    <<: *wall-client
     build: ./demo/clients/node
-    restart: unless-stopped
-    environment:
-      ROSETTA_URL: http://rosetta:8080
-      WALL_URL: http://wall:3000
-      FLAGSMITH_ENVIRONMENT_KEY: rosetta-demo-key
-    depends_on:
-      wall:
-        condition: service_healthy
-      seed:
-        condition: service_completed_successfully
+
+  client-python:
+    <<: *wall-client
+    build: ./demo/clients/python
+
+  client-go:
+    <<: *wall-client
+    build: ./demo/clients/go
+
+  # These three take a few minutes to build the first time, so they start only
+  # when asked: `docker compose --profile more-languages up -d`.
+  client-dotnet:
+    <<: *wall-client
+    build: ./demo/clients/dotnet
+    profiles: ['more-languages']
+
+  client-java:
+    <<: *wall-client
+    build: ./demo/clients/java
+    profiles: ['more-languages']
+
+  client-rust:
+    <<: *wall-client
+    build: ./demo/clients/rust
+    profiles: ['more-languages']
 
   # Not started by `up`. `docker compose run --rm experiment` runs a whole
   # experiment through the gateway with a stock OpenFeature SDK, and exits

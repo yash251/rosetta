@@ -29,6 +29,13 @@ function textOn(colour: string): string {
   return luminance > 0.55 ? "#14161a" : "#ffffff";
 }
 
+/** The wall's flags first, in one fixed order, so every tile lists them alike whatever order its client sent. */
+function inWallOrder(flags: FlagValues): [string, FlagValues[string]][] {
+  const known = Object.keys(WALL_FLAGS).filter((key) => Object.hasOwn(flags, key));
+  const others = Object.keys(flags).filter((key) => !Object.hasOwn(WALL_FLAGS, key));
+  return [...known, ...others].map((key) => [key, flags[key] ?? null]);
+}
+
 const show = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
 function TileCard({ tile }: { tile: TileView }) {
@@ -60,7 +67,7 @@ function TileCard({ tile }: { tile: TileView }) {
         </p>
       </header>
       <dl className="flags">
-        {Object.entries(flags).map(([key, value]) => (
+        {inWallOrder(flags).map(([key, value]) => (
           <div key={key}>
             <dt>{key}</dt>
             <dd>{show(value)}</dd>
