@@ -251,18 +251,23 @@ Rosetta demo is ready.
 `);
 }
 
-/** The point of the seed is flags an OpenFeature client can read, so read one the way a client would. */
+/**
+ * The point of the seed is flags an OpenFeature client can read, so read them
+ * the way a client would. Bulk evaluation, because it records no exposure: a
+ * single-flag read would enrol this check in the experiment as a visitor.
+ */
 async function checkThroughGateway() {
-  const response = await fetch(`${GATEWAY_INTERNAL_URL}/ofrep/v1/evaluate/flags/checkout_button`, {
+  const response = await fetch(`${GATEWAY_INTERNAL_URL}/ofrep/v1/evaluate/flags`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Key": ENVIRONMENT_KEY },
     body: JSON.stringify({ context: { targetingKey: "seed-check" } }),
   });
-  const evaluation = await response.json().catch(() => null);
-  if (!response.ok || !evaluation?.variant) {
-    throw new Error(`Evaluating checkout_button through the gateway answered ${response.status}: ${JSON.stringify(evaluation)}`);
+  const body = await response.json().catch(() => null);
+  const variant = body?.flags?.find((flag) => flag.key === "checkout_button")?.variant;
+  if (!response.ok || !variant) {
+    throw new Error(`Evaluating through the gateway answered ${response.status}: ${JSON.stringify(body).slice(0, 300)}`);
   }
-  console.log(`  = gateway evaluates checkout_button (variant: ${evaluation.variant})`);
+  console.log(`  = gateway evaluates ${body.flags.length} flags (checkout_button variant: ${variant})`);
 }
 
 seed().catch((error) => {

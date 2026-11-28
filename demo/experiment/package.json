@@ -1,0 +1,13 @@
+{
+  "name": "rosetta-demo-experiment",
+  "private": true,
+  "type": "module",
+  "description": "Runs a whole Flagsmith experiment through Rosetta with a stock OpenFeature SDK",
+  "scripts": {
+    "start": "node run.mjs"
+  },
+  "dependencies": {
+    "@openfeature/ofrep-provider": "^0.2.5",
+    "@openfeature/server-sdk": "^1.23.0"
+  }
+}
