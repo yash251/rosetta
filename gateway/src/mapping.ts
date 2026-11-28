@@ -21,7 +21,12 @@ export type OfrepValue = boolean | string | number | Record<string, unknown>;
 export interface OfrepSuccess {
   key: string;
   reason: OfrepReason;
-  variant?: string;
+  /**
+   * Flagsmith's variant key when it reports one. Otherwise a name for the state
+   * the flag is in: the spec makes this optional, but some providers refuse an
+   * evaluation without it.
+   */
+  variant: string;
   /** Absent when the client should fall back to its code default. */
   value?: OfrepValue;
   metadata: Record<string, string | number | boolean>;
@@ -150,10 +155,13 @@ function describe(flag: FlagsmithFlag): OfrepSuccess {
   if (flag.feature.type) metadata["featureType"] = flag.feature.type;
   if (flag.reason) metadata["flagsmithReason"] = flag.reason;
 
-  const result: OfrepSuccess = { key: flag.feature.name, reason: mapReason(flag.reason), metadata };
-  if (flag.variant) result.variant = flag.variant;
-  return result;
+  return { key: flag.feature.name, reason: mapReason(flag.reason), variant: flag.variant || switchName(flag), metadata };
 }
+
+/** The name given to a flag's state when Flagsmith reports no variant key for it. */
+const switchName = (flag: FlagsmithFlag): string => (flag.enabled ? "enabled" : "disabled");
+/** As above, for an enabled flag serving its one configured value. */
+const SOLE_VALUE_VARIANT = "default";
 
 /**
  * Translates one Flagsmith flag into an OFREP evaluation.
@@ -177,6 +185,7 @@ export function mapFlag(flag: FlagsmithFlag): OfrepSuccess {
     result.value = flag.enabled;
   } else if (flag.enabled) {
     result.value = parseValue(raw);
+    if (!flag.variant) result.variant = SOLE_VALUE_VARIANT;
   } else {
     result.reason = "DISABLED";
   }

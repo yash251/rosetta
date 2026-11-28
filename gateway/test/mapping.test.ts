@@ -79,6 +79,16 @@ describe("mapFlag", () => {
     expect(result.metadata["flagsmithReason"]).toBe("SPLIT; weight=50.0");
   });
 
+  it("always names a variant, because some providers refuse an evaluation without one", () => {
+    expect(mapFlag(flag("dark_mode", { enabled: true })).variant).toBe("enabled");
+    expect(mapFlag(flag("dark_mode", { enabled: false })).variant).toBe("disabled");
+    expect(mapFlag(flag("colour", { feature_state_value: "blue" })).variant).toBe("default");
+    expect(mapFlag(flag("banner", { enabled: false, feature_state_value: "hello" })).variant).toBe("disabled");
+    expect(mapFlag(flag("checkout", { feature_state_value: "blue", variant: "control" })).variant).toBe("control");
+    expect(mapEnabledSwitch(flag("colour", { feature_state_value: "blue" })).variant).toBe("enabled");
+    expect(mapEnabledSwitch(flag("checkout", { feature_state_value: "blue", variant: "control" })).variant).toBe("control");
+  });
+
   it("always produces a valid OFREP evaluationSuccess", () => {
     for (const candidate of [
       flag("a"),
