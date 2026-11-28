@@ -3,6 +3,7 @@
 #
 #   Flagsmith dashboard and API  http://localhost:8000
 #   Rosetta (OFREP)              http://localhost:8080
+#   Polyglot wall                http://localhost:3000
 #
 # `docker compose up` also runs `seed` once, which creates a demo login, project,
 # flags and a running experiment. `docker compose logs seed` prints the login.
@@ -144,6 +145,36 @@ services:
         condition: service_healthy
       rosetta:
         condition: service_healthy
+
+  # The polyglot wall: a page of tiles, one per client below, plus the browser
+  # itself. Each client reads the same flags through Rosetta with a stock
+  # OpenFeature SDK and reports what it got.
+  wall:
+    build: ./demo/wall
+    restart: unless-stopped
+    environment:
+      # Where the browser reaches Rosetta and Flagsmith, as seen from your machine.
+      ROSETTA_PUBLIC_URL: http://localhost:8080
+      FLAGSMITH_DASHBOARD_URL: http://localhost:8000
+      FLAGSMITH_ENVIRONMENT_KEY: rosetta-demo-key
+    ports:
+      - 3000:3000
+    depends_on:
+      rosetta:
+        condition: service_healthy
+
+  client-node:
+    build: ./demo/clients/node
+    restart: unless-stopped
+    environment:
+      ROSETTA_URL: http://rosetta:8080
+      WALL_URL: http://wall:3000
+      FLAGSMITH_ENVIRONMENT_KEY: rosetta-demo-key
+    depends_on:
+      wall:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
 
   # Not started by `up`. `docker compose run --rm experiment` runs a whole
   # experiment through the gateway with a stock OpenFeature SDK, and exits

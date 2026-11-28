@@ -1,0 +1,26 @@
+{
+  "name": "rosetta-demo-wall",
+  "private": true,
+  "type": "module",
+  "description": "A wall of tiles, one per language, each reading Flagsmith flags through Rosetta with a stock OpenFeature SDK",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@openfeature/ofrep-web-provider": "^0.4.3",
+    "@openfeature/web-sdk": "^1.10.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

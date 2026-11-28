@@ -21,6 +21,7 @@ That starts self-hosted Flagsmith with Experimentation, the gateway, and a one-o
 |---|---|---|
 | Flagsmith dashboard | http://localhost:8000 | `admin@rosetta.local` / `Rosetta-demo-2026!` |
 | Rosetta (OFREP) | http://localhost:8080 | API key `rosetta-demo-key` |
+| Polyglot wall | http://localhost:3000 | none |
 
 The API key is the Flagsmith environment key. These are local demo credentials; change the `SEED_*` values at the top of `docker-compose.yml` before the first start if anyone else can reach the stack.
 
@@ -33,6 +34,27 @@ curl -s -X POST http://localhost:8080/ofrep/v1/evaluate/flags/headline \
 ```
 
 The seed creates one flag of each kind (`party_mode`, `headline`, `accent_colour`, `pulse_seconds`, `banner`), a multivariate flag `checkout_button` with a running experiment on it, and a `Purchase` metric. It creates only what is missing and never edits or deletes, so it is safe on every start: flags you changed stay changed, and an experiment you completed is not recreated. `docker compose down -v` wipes everything.
+
+## The polyglot wall
+
+Open http://localhost:3000. Each tile is a separate program reading the same five flags through the gateway, using only a stock OpenFeature SDK and the OFREP provider for its language:
+
+| Tile | OpenFeature SDK | OFREP provider | How it evaluates |
+|---|---|---|---|
+| Browser (the page itself) | `@openfeature/web-sdk` | `@openfeature/ofrep-web-provider` | All flags in one bulk request, then polls with the ETag |
+| Node.js | `@openfeature/server-sdk` | `@openfeature/ofrep-provider` | One request per flag, every two seconds |
+
+Now change a flag in the Flagsmith dashboard (project "Polyglot Demo", environment "Demo") and watch every tile follow within a couple of seconds, with no reload:
+
+- `accent_colour`: any hex colour, such as `#00b894`, repaints the tiles.
+- `headline`: the large text on each tile.
+- `party_mode`: switch it on.
+- `pulse_seconds`: how fast the tiles pulse; `0` stops them.
+- `banner`: a JSON value. Switch the flag off and each client falls back to its own code default.
+
+A tile whose program stops reporting turns grey and is marked stale after six seconds: try `docker compose stop client-node`.
+
+Adding a language is a small program that reads the flags and posts them to the wall; see `demo/clients/node/client.mjs`.
 
 ## Run an experiment
 

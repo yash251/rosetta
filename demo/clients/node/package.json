@@ -1,0 +1,13 @@
+{
+  "name": "rosetta-demo-client-node",
+  "private": true,
+  "type": "module",
+  "description": "A wall tile: Node.js reading Flagsmith flags through Rosetta with the stock OpenFeature SDK",
+  "scripts": {
+    "start": "node client.mjs"
+  },
+  "dependencies": {
+    "@openfeature/ofrep-provider": "^0.2.5",
+    "@openfeature/server-sdk": "^1.23.0"
+  }
+}
