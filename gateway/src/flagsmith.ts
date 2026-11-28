@@ -17,6 +17,8 @@ export class UpstreamError extends Error {
 
 export type Fetch = typeof fetch;
 
+const MAX_SEND_ATTEMPTS = 2;
+
 export type FlagsmithClientConfig = Pick<Config, "flagsmithApiUrl" | "upstreamTimeoutMs" | "transientIdentities">;
 
 /** Thin client for the two Flagsmith SDK endpoints the gateway evaluates against. */
@@ -47,21 +49,37 @@ export class FlagsmithClient {
     return (body as { flags: FlagsmithFlag[] }).flags;
   }
 
-  private async request(environmentKey: string, path: string, init: RequestInit): Promise<unknown> {
-    let response: Response;
-    try {
-      response = await this.fetch(`${this.config.flagsmithApiUrl}${path}`, {
-        ...init,
-        headers: {
-          "X-Environment-Key": environmentKey,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        signal: AbortSignal.timeout(this.config.upstreamTimeoutMs),
-      });
-    } catch (cause) {
-      throw new UpstreamError(500, `Could not reach Flagsmith: ${(cause as Error).message}`);
+  /**
+   * Sends one request, once more if the connection drops. Flagsmith closes idle
+   * keep-alive connections after a couple of seconds, and a request written to
+   * one at that moment fails without ever being read. Both evaluation calls are
+   * safe to repeat. A timeout is not retried: Flagsmith did get that request.
+   */
+  private async send(environmentKey: string, path: string, init: RequestInit): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.fetch(`${this.config.flagsmithApiUrl}${path}`, {
+          ...init,
+          headers: {
+            "X-Environment-Key": environmentKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          signal: AbortSignal.timeout(this.config.upstreamTimeoutMs),
+        });
+      } catch (cause) {
+        const error = cause as Error & { cause?: { code?: string } };
+        const timedOut = error.name === "TimeoutError" || error.name === "AbortError";
+        if (timedOut || attempt === MAX_SEND_ATTEMPTS) {
+          const detail = error.cause?.code ? `${error.message} (${error.cause.code})` : error.message;
+          throw new UpstreamError(500, `Could not reach Flagsmith: ${detail}`);
+        }
+      }
     }
+  }
+
+  private async request(environmentKey: string, path: string, init: RequestInit): Promise<unknown> {
+    const response = await this.send(environmentKey, path, init);
 
     // Flagsmith answers an unknown environment key with 403; to an OFREP client that is a bad credential.
     if (response.status === 401 || response.status === 403) {
