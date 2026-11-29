@@ -6,7 +6,7 @@
   --soft: #625d54;
   --line: #d9d3c5;
   --live: #256544;
-  --stale: #8d887d;
+  --stale: #6b665d;
   --display: var(--font-display), "Iowan Old Style", Georgia, serif;
   --body: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --mono: var(--font-mono), ui-monospace, Menlo, monospace;
@@ -154,9 +154,7 @@ nav {
 }
 
 .feature-label {
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  opacity: 0.85;
+  font: 400 0.75rem var(--mono);
 }
 
 .feature .headline {
@@ -189,7 +187,7 @@ nav {
 }
 
 .feature .values dt {
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .feature .values dd {
@@ -207,12 +205,11 @@ nav {
 
 .row {
   display: grid;
-  grid-template-columns: 6px minmax(140px, 190px) 1fr auto;
+  grid-template-columns: 10px minmax(150px, 220px) 1fr auto;
   gap: 20px;
   align-items: center;
   padding: 15px 0;
   border-bottom: 1px solid var(--line);
-  transition: opacity 0.3s;
 }
 
 .swatch {
@@ -222,7 +219,7 @@ nav {
   transition: background-color 0.6s ease;
 }
 
-.row-name h2 {
+.row-name h3 {
   font: 400 1.7rem/1.1 var(--display);
 }
 
@@ -236,6 +233,12 @@ nav {
 .row .headline {
   font: italic 400 1.45rem/1.2 var(--display);
   overflow-wrap: anywhere;
+}
+
+.row .banner {
+  margin-left: 8px;
+  color: var(--soft);
+  font: 400 0.85rem var(--body);
 }
 
 .row .values {
@@ -258,12 +261,12 @@ nav {
 
 /* States the flags and the connection put a tile in */
 
-.row.stale {
-  opacity: 0.5;
+.row.stale :is(h3, .headline, .values) {
+  color: var(--stale);
 }
 
 .row.stale .status {
-  color: var(--stale);
+  color: var(--ink);
 }
 
 .stale .swatch,
@@ -317,7 +320,7 @@ nav {
 
 @media (max-width: 560px) {
   .row {
-    grid-template-columns: 6px 1fr auto;
+    grid-template-columns: 10px 1fr auto;
   }
 
   .swatch {

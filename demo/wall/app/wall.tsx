@@ -40,7 +40,7 @@ const show = (value: unknown): string => (typeof value === "string" ? value : JS
 
 const statusOf = (tile: TileView): string => (tile.stale ? "stale" : tile.flags ? "live" : "connecting");
 
-/** The flag-driven look of one tile: its colour, and whether it pulses or cycles hue. */
+/** How one tile looks: the colour and motion its flags ask for, greyed when it has gone stale. */
 function appearance(tile: TileView): { className: string; style: CSSProperties } {
   const flags = tile.flags ?? {};
   const colour = safeColour(flags["accent_colour"]);
@@ -71,10 +71,10 @@ function FeatureTile({ tile }: { tile: TileView }) {
   return (
     <article className={`feature ${className}`} style={style} data-tile={tile.id}>
       <div>
-        <p className="feature-label">
+        <h2 className="feature-label">
           {tile.language} · <span className="status">{statusOf(tile)}</span>
-        </p>
-        <h2 className="headline">{tile.flags ? show(flags["headline"]) : "…"}</h2>
+        </h2>
+        <p className="headline">{tile.flags ? show(flags["headline"]) : "…"}</p>
         <p className="banner">{bannerText(flags)}</p>
       </div>
       <dl className="values">
@@ -105,11 +105,14 @@ function TileRow({ tile }: { tile: TileView }) {
     <li className={`row ${className}`} style={style} data-tile={tile.id}>
       <span className="swatch" aria-hidden="true" />
       <div className="row-name">
-        <h2>{tile.language}</h2>
-        <code title={tile.provider}>{tile.sdk}</code>
+        <h3>{tile.language}</h3>
+        <code>{tile.sdk}</code>
+        <code>{tile.provider}</code>
       </div>
       <div className="row-flags">
-        <p className="headline">{show(flags["headline"])}</p>
+        <p className="headline">
+          {show(flags["headline"])} <span className="banner">{bannerText(flags)}</span>
+        </p>
         <p className="values">
           {otherFlags(flags).map(([key, value]) => (
             <span key={key}>
@@ -200,10 +203,10 @@ export function Wall({ gatewayUrl, environmentKey, dashboardUrl }: WallProps) {
       <div className="wall">
         <FeatureTile tile={browserTile} />
         <section aria-label="Programs reporting to the wall">
-          <h3 className="list-title">
+          <h2 className="list-title">
             {reported.length === 0 ? "waiting for the first program to report" : `${reported.length} more, same flags`}
-          </h3>
-          <ul className="rows">
+          </h2>
+          <ul>
             {reported.map((tile) => (
               <TileRow key={tile.id} tile={tile} />
             ))}
