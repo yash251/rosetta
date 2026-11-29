@@ -162,7 +162,7 @@ It exits non-zero if evaluation, event delivery or the results fail, so it also 
 
 ## The polyglot wall
 
-Open http://localhost:3000. Each tile is a separate program reading the same five flags through the gateway, using only a stock OpenFeature SDK and the OFREP provider for its language. These are the languages verified against the gateway:
+Open http://localhost:3000. The large tile is the page itself and each row beside it is another program. Every one is a separate program reading the same five flags through the gateway, using only a stock OpenFeature SDK and the OFREP provider for its language. These are the languages verified against the gateway:
 
 | Tile | OpenFeature SDK | OFREP provider |
 |---|---|---|
@@ -184,10 +184,10 @@ docker compose --profile more-languages up -d
 
 Now change a flag in the Flagsmith dashboard (project "Polyglot Demo", environment "Demo") and watch every tile follow within a few seconds, with no reload:
 
-- `accent_colour`: any hex colour, such as `#00b894`, repaints the tiles.
-- `headline`: the large text on each tile.
+- `accent_colour`: any hex colour, such as `#00b894`, repaints the large tile and the bar on each row.
+- `headline`: the large text on the tile and the first line of each row.
 - `party_mode`: switch it on.
-- `pulse_seconds`: how fast the tiles pulse; `0` stops them.
+- `pulse_seconds`: how fast the colour pulses; `0` stops it.
 - `banner`: a JSON value. Switch the flag off and each client falls back to its own code default.
 
 A tile whose program stops reporting turns grey and is marked stale after six seconds: try `docker compose stop client-node`.

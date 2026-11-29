@@ -20,12 +20,12 @@ const ENVIRONMENT = "Demo";
 const FEATURES = [
   { name: "party_mode", default_enabled: false, description: "Plain on/off flag: evaluates as a boolean." },
   { name: "headline", default_enabled: true, initial_value: "Hello from Flagsmith", description: "String value." },
-  { name: "accent_colour", default_enabled: true, initial_value: "#6c5ce7", description: "String value the wall paints its tiles with." },
+  { name: "accent_colour", default_enabled: true, initial_value: "#c8402a", description: "String value the wall paints its tiles with." },
   { name: "pulse_seconds", default_enabled: true, initial_value: "3", description: "Number value." },
   {
     name: "banner",
     default_enabled: true,
-    initial_value: JSON.stringify({ text: "One protocol, every language", emoji: "🪨" }),
+    initial_value: JSON.stringify({ text: "One protocol, every language" }),
     description: "JSON value: evaluates as an object. Switch it off and clients fall back to their code default.",
   },
   {
