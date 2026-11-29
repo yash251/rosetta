@@ -103,6 +103,9 @@ async function freshResults(experimentPath, staleAsOf) {
   fail("Flagsmith did not produce fresh results within a minute. Is the task processor running?");
 }
 
+/** How long to wait for Flagsmith to count this run's events before calling them lost. */
+const STORED_EVENTS_WAIT_S = 180;
+
 /** Events Flagsmith has stored for the environment, counted by Flagsmith itself. */
 async function eventsStoredInFlagsmith() {
   const { data } = await flagsmith("GET", `/environments/${ENVIRONMENT_KEY}/warehouse-connections/`);
@@ -174,10 +177,13 @@ async function main() {
         `(${VISITORS} exposures + ${purchases} purchases), dropped ${dropped}, and still holds ${counters.pending}`,
     );
   }
+  // Flagsmith counts stored events in the background, usually within seconds
+  // but sometimes a minute or more later, so a short wait is not a failure.
   let stored = 0;
-  for (let attempt = 0; attempt < 30 && stored < eventsSent; attempt++) {
+  for (let attempt = 1; attempt <= STORED_EVENTS_WAIT_S && stored < eventsSent; attempt++) {
     await sleep(1000);
     stored = (await eventsStoredInFlagsmith()) - storedBefore;
+    if (attempt === 10 && stored < eventsSent) console.log("  Waiting for Flagsmith to count the stored events…");
   }
   if (stored !== eventsSent) fail(`Flagsmith stored ${stored} new events, but this run sent ${eventsSent}`);
   console.log(`  ${eventsSent} events delivered by Rosetta and stored by Flagsmith (${VISITORS} exposures + ${purchases} purchases)`);
