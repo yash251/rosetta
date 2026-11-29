@@ -182,9 +182,7 @@ export function Wall({ gatewayUrl, environmentKey, dashboardUrl }: WallProps) {
       </nav>
       <header className="intro">
         <h1>
-          One flag,
-          <br />
-          <em>every language.</em>
+          One flag, <em>every language.</em>
         </h1>
         <div>
           <p>
